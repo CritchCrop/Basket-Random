@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Neon Basket Random</title>
+    <style>
+        body {
+            margin: 0;
+            background: #1a1a1a;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        canvas {
+            background: #000;
+            border: 4px solid #333;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        #ui {
+            margin-bottom: 10px;
+            font-size: 24px;
+            font-weight: bold;
+            display: flex;
+            gap: 50px;
+        }
+        .controls {
+            margin-top: 10px;
+            color: #888;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <span style="color: #4488ff;">BLUE: <span id="s1">0</span></span>
+        <span style="color: #ff4444;">RED: <span id="s2">0</span></span>
+    </div>
+
+    <canvas id="game"></canvas>
+
+    <div class="controls">
+        P1: [W] | P2: [UP ARROW]
+    </div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+canvas.width = 800;
+canvas.height = 400;
+
+const GRAVITY = 0.4;
+const FRICTION = 0.98;
+
+let score1 = 0;
+let score2 = 0;
+
+class Player {
+    constructor(x, color, controls, side) {
+        this.startPos = {x, y: 300};
+        this.x = x;
+        this.y = 300;
+        this.vx = 0;
+        this.vy = 0;
+        this.angle = 0;
+        this.va = 0;
+        this.color = color;
+        this.controls = controls;
+        this.side = side; // -1 for left, 1 for right
+        this.width = 20;
+        this.height = 60;
+        this.isJumping = false;
+    }
+
+    jump() {
+        if (this.y > 330) {
+            this.vy = -12;
+            this.vx = (Math.random() - 0.5) * 10;
+            this.va = (Math.random() - 0.5) * 0.5;
+        }
+    }
+
+    update() {
+        this.vy += GRAVITY;
+        this.x += this.vx;
+        this.y += this.vy;
+        this.angle += this.va;
+
+        this.vx *= FRICTION;
+        this.va *= 0.95;
+
+        // Floor collision
+        if (this.y > canvas.height - this.height - 20) {
+            this.y = canvas.height - this.height - 20;
+            this.vy = 0;
+            this.vx *= 0.8;
+            this.angle *= 0.5;
+        }
+
+        // Wall collision
+        if (this.x < 0) this.x = 0;
+        if (this.x > canvas.width - this.width) this.x = canvas.width - this.width;
+    }
+
+    draw() {
+        ctx.save();
+        ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
+        ctx.rotate(this.angle);
+        
+        // Body
+        ctx.fillStyle = this.color;
+        ctx.fillRect(-this.width / 2, -this.height / 2, this.width, this.height);
+        
+        // Head
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(-10, -45, 20, 20);
+        
+        // Arm (Flailing)
+        ctx.fillStyle = this.color;
+        ctx.fillRect(5 * this.side, -10, 25 * this.side, 10);
+
+        ctx.restore();
+    }
+}
+
+class Ball {
+    constructor() {
+        this.reset();
+    }
+
+    reset() {
+        this.x = canvas.width / 2;
+        this.y = 100;
+        this.vx = (Math.random() - 0.5) * 10;
+        this.vy = 0;
+        this.radius = 12;
+    }
+
+    update(p1, p2) {
+        this.vy += GRAVITY * 0.6;
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // Bounce off walls
+        if (this.x < this.radius || this.x > canvas.width - this.radius) this.vx *= -0.8;
+        if (this.y > canvas.height - this.radius - 20) {
+            this.y = canvas.height - this.radius - 20;
+            this.vy *= -0.8;
+        }
+
+        // Collision with players
+        [p1, p2].forEach(p => {
+            if (this.x > p.x && this.x < p.x + p.width && this.y > p.y && this.y < p.y + p.height) {
+                this.vx = p.vx + (Math.random() - 0.5) * 10;
+                this.vy = p.vy - 5;
+            }
+        });
+
+        // Scoring
+        // Left Hoop (P1 Score)
+        if (this.x > 740 && this.y > 150 && this.y < 170 && this.vy > 0) {
+            score1++;
+            document.getElementById('s1').innerText = score1;
+            this.reset();
+        }
+        // Right Hoop (P2 Score)
+        if (this.x < 60 && this.y > 150 && this.y < 170 && this.vy > 0) {
+            score2++;
+            document.getElementById('s2').innerText = score2;
+            this.reset();
+        }
+    }
+
+    draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffaa00";
+        ctx.fill();
+        ctx.closePath();
+    }
+}
+
+const p1 = new Player(150, "#4488ff", "w", 1);
+const p2 = new Player(650, "#ff4444", "arrowup", -1);
+const ball = new Ball();
+
+function drawHoops() {
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 4;
+    
+    // Left Hoop
+    ctx.strokeRect(0, 150, 60, 10);
+    // Right Hoop
+    ctx.strokeRect(740, 150, 60, 10);
+    
+    // Floor
+    ctx.fillStyle = "#333";
+    ctx.fillRect(0, canvas.height - 20, canvas.width, 20);
+}
+
+function loop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    p1.update();
+    p2.update();
+    ball.update(p1, p2);
+
+    drawHoops();
+    p1.draw();
+    p2.draw();
+    ball.draw();
+
+    requestAnimationFrame(loop);
+}
+
+window.addEventListener('keydown', (e) => {
+    const key = e.key.toLowerCase();
+    if (key === p1.controls) p1.jump();
+    if (key === p2.controls) p2.jump();
+});
+
+loop();
+</script>
+</body>
+</html>
